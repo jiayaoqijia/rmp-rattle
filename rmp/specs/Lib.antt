@@ -1,0 +1,63 @@
+-- Copyright 2026 The rmp-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- MessagePack length headers. Entries below use decimal marker bytes.
+pub mod Laws
+pub from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+pub from Rattle.core.specs.Text.Utf8 use IsUtf8
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, take, true, ℕ,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌
+
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+-- A length is an element count, a pair count or a byte count.
+abbrev pub Decoded : Type 0
+Decoded = Option (ℕ × Bytes)
+
+abbrev pub wide : ℕ → Bytes → Decoded
+wide k bs = cond (leb k (length bs)) (Some (of_big_endian (take k bs), drop k bs)) None
+
+abbrev pub map_header : ℕ → Bytes
+map_header n = cond (ltb n 16) [ 128 + n ]
+    (cond (ltb n 65536) (222 ∷ big_endian 2 n) (223 ∷ big_endian 4 n))
+
+abbrev pub array_header : ℕ → Bytes
+array_header n = cond (ltb n 16) [ 144 + n ]
+    (cond (ltb n 65536) (220 ∷ big_endian 2 n) (221 ∷ big_endian 4 n))
+
+abbrev pub str_header : ℕ → Bytes
+str_header n = cond (ltb n 32) [ 160 + n ]
+    (cond (ltb n 256) [ 217, n ] (cond (ltb n 65536) (218 ∷ big_endian 2 n) (219 ∷ big_endian 4 n)))
+
+abbrev pub bin_header : ℕ → Bytes
+bin_header n = cond (ltb n 256) [ 196, n ]
+    (cond (ltb n 65536) (197 ∷ big_endian 2 n) (198 ∷ big_endian 4 n))
+
+abbrev pub map_len : Bytes → Decoded
+map_len [] = None
+map_len (m ∷ bs) = cond (leb 128 m && ltb m 144) (Some (m - 128, bs))
+    (cond (eqb m 222) (wide 2 bs) (cond (eqb m 223) (wide 4 bs) None))
+
+abbrev pub array_len : Bytes → Decoded
+array_len [] = None
+array_len (m ∷ bs) = cond (leb 144 m && ltb m 160) (Some (m - 144, bs))
+    (cond (eqb m 220) (wide 2 bs) (cond (eqb m 221) (wide 4 bs) None))
+
+abbrev pub str_len : Bytes → Decoded
+str_len [] = None
+str_len (m ∷ bs) = cond (leb 160 m && ltb m 192) (Some (m - 160, bs))
+    (cond (eqb m 217) (wide 1 bs) (cond (eqb m 218) (wide 2 bs) (cond (eqb m 219) (wide 4 bs) None)))
+
+abbrev pub bin_len : Bytes → Decoded
+bin_len [] = None
+bin_len (m ∷ bs) = cond (eqb m 196) (wide 1 bs)
+    (cond (eqb m 197) (wide 2 bs) (cond (eqb m 198) (wide 4 bs) None))
+
+abbrev pub body : Decoded → Option (Bytes × Bytes)
+body None = None
+body (Some (n, bs)) = cond (leb n (length bs)) (Some (take n bs, drop n bs)) None
+
+abbrev pub frame : (ℕ → Bytes) → Bytes → Option Bytes
+frame header bs = cond (ltb (length bs) (2 ^ 32)) (Some (header (length bs) ++ bs)) None

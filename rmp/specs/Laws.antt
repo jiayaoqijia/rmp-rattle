@@ -1,0 +1,48 @@
+-- Copyright 2026 The rmp-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use
+    Some, true, refl, length, ℕ, ◌++◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌
+from Rattle.rmp.specs use
+    Bytes, big_endian, of_big_endian, wide, body, frame, str_header, str_len,
+    bin_header, bin_len, array_header, array_len, map_header, map_len
+from std.List use append_assoc
+from native.List use length-append, take_left, drop_left
+
+pub one : (n : ℕ) (xs : Bytes) → wide 1 (n ∷ xs) ≡ Some (n, xs)
+one n xs = grind
+
+pub two : (n : ℕ) (xs : Bytes) → n < 65536 → wide 2 (big_endian 2 n ++ xs) ≡ Some (n, xs)
+two n xs ok = grind (ok)
+
+pub four : (n : ℕ) (xs : Bytes) → n < 2 ^ 32 → wide 4 (big_endian 4 n ++ xs) ≡ Some (n, xs)
+four n xs ok = grind (ok)
+
+pub map_readback : (n : ℕ) (xs : Bytes) → n < 2 ^ 32 →
+    map_len (map_header n ++ xs) ≡ Some (n, xs)
+map_readback n xs ok = grind (one n xs, two n xs, four n xs ok)
+
+pub array_readback : (n : ℕ) (xs : Bytes) → n < 2 ^ 32 →
+    array_len (array_header n ++ xs) ≡ Some (n, xs)
+array_readback n xs ok = grind (one n xs, two n xs, four n xs ok)
+
+pub str_readback : (n : ℕ) (xs : Bytes) → n < 2 ^ 32 →
+    str_len (str_header n ++ xs) ≡ Some (n, xs)
+str_readback n xs ok = grind (one n xs, two n xs, four n xs ok)
+
+pub bin_readback : (n : ℕ) (xs : Bytes) → n < 2 ^ 32 →
+    bin_len (bin_header n ++ xs) ≡ Some (n, xs)
+bin_readback n xs ok = grind (one n xs, two n xs, four n xs ok)
+
+pub split : (bs xs : Bytes) → body (Some (length bs, bs ++ xs)) ≡ Some (bs, xs)
+split bs xs = grind (length-append, take_left, drop_left)
+
+pub bin_roundtrip : (bs xs : Bytes) → length bs < 2 ^ 32 →
+    body (bin_len ((bin_header (length bs) ++ bs) ++ xs)) ≡ Some (bs, xs)
+bin_roundtrip bs xs ok = rw (append_assoc (bin_header (length bs)) bs xs,
+    bin_readback (length bs) (bs ++ xs) ok) (split bs xs)
+
+pub str_roundtrip : (bs xs : Bytes) → length bs < 2 ^ 32 →
+    body (str_len ((str_header (length bs) ++ bs) ++ xs)) ≡ Some (bs, xs)
+str_roundtrip bs xs ok = rw (append_assoc (str_header (length bs)) bs xs,
+    str_readback (length bs) (bs ++ xs) ok) (split bs xs)

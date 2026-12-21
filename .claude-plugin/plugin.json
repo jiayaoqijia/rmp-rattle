@@ -1,0 +1,12 @@
+{
+  "name": "rmp-rattle",
+  "version": "0.1.0",
+  "description": "Encode and decode MessagePack headers with a checked suffix preservation theorem in Rattle.",
+  "author": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/jiayaoqijia/rmp-rattle",
+  "repository": "https://github.com/jiayaoqijia/rmp-rattle"
+}

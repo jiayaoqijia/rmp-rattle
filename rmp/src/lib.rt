@@ -1,0 +1,205 @@
+// Copyright 2026 The rmp-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! MessagePack length headers and borrowed binary and string values.
+#![targets("x86_64-linux")]
+#![total]
+
+use core::slice::copy_chunk_at;
+
+fn wide(k: usize, bytes: &[u8]) -> Option<(u32, &[u8])>
+    requires { (k ≡ 1) ⊎ (k ≡ 2) ⊎ (k ≡ 4) }
+    ensures {
+        elim result [
+          | Some p ↦ specs.wide k bytes.now ≡ Some (p.0, p.1.now)
+          | None ↦ specs.wide k bytes.now ≡ None
+        ]
+    }
+{
+    if bytes.len() < k { return None; }
+    let n = if k == 1 {
+        bytes[0] as u32
+    } else if k == 2 {
+        u16::from_be_bytes(copy_chunk_at::<u8, 2>(bytes, 0)) as u32
+    } else {
+        u32::from_be_bytes(copy_chunk_at::<u8, 4>(bytes, 0))
+    };
+    Some((n, bytes.split_at(k).1))
+}
+
+pub fn write_map_len(n: u32) -> Vec<u8>
+    ensures { result ≡ specs.map_header n }
+{
+    let mut out = Vec::new();
+    if n < 16 {
+        out.push(128 + n as u8);
+    } else if n < 65536 {
+        out.push(222);
+        out.extend_from_slice(&(n as u16).to_be_bytes());
+    } else {
+        out.push(223);
+        out.extend_from_slice(&n.to_be_bytes());
+    }
+    out
+}
+
+pub fn read_map_len(input: &[u8]) -> Option<(u32, &[u8])>
+    ensures {
+        elim result [
+          | Some p ↦ specs.map_len input.now ≡ Some (p.0, p.1.now)
+          | None ↦ specs.map_len input.now ≡ None
+        ]
+    }
+{
+    let (&m, rest) = input.split_first()?;
+    if m >= 128 && m < 144 { return Some(((m - 128) as u32, rest)); }
+    if m == 222 { return wide(2, rest); }
+    if m == 223 { return wide(4, rest); }
+    None
+}
+
+pub fn write_array_len(n: u32) -> Vec<u8>
+    ensures { result ≡ specs.array_header n }
+{
+    let mut out = Vec::new();
+    if n < 16 {
+        out.push(144 + n as u8);
+    } else if n < 65536 {
+        out.push(220);
+        out.extend_from_slice(&(n as u16).to_be_bytes());
+    } else {
+        out.push(221);
+        out.extend_from_slice(&n.to_be_bytes());
+    }
+    out
+}
+
+pub fn read_array_len(input: &[u8]) -> Option<(u32, &[u8])>
+    ensures {
+        elim result [
+          | Some p ↦ specs.array_len input.now ≡ Some (p.0, p.1.now)
+          | None ↦ specs.array_len input.now ≡ None
+        ]
+    }
+{
+    let (&m, rest) = input.split_first()?;
+    if m >= 144 && m < 160 { return Some(((m - 144) as u32, rest)); }
+    if m == 220 { return wide(2, rest); }
+    if m == 221 { return wide(4, rest); }
+    None
+}
+
+pub fn write_str_len(n: u32) -> Vec<u8>
+    ensures { result ≡ specs.str_header n }
+{
+    let mut out = Vec::new();
+    if n < 32 {
+        out.push(160 + n as u8);
+    } else if n < 256 {
+        out.push(217);
+        out.push(n as u8);
+    } else if n < 65536 {
+        out.push(218);
+        out.extend_from_slice(&(n as u16).to_be_bytes());
+    } else {
+        out.push(219);
+        out.extend_from_slice(&n.to_be_bytes());
+    }
+    out
+}
+
+pub fn read_str_len(input: &[u8]) -> Option<(u32, &[u8])>
+    ensures {
+        elim result [
+          | Some p ↦ specs.str_len input.now ≡ Some (p.0, p.1.now)
+          | None ↦ specs.str_len input.now ≡ None
+        ]
+    }
+{
+    let (&m, rest) = input.split_first()?;
+    if m >= 160 && m < 192 { return Some(((m - 160) as u32, rest)); }
+    if m == 217 { return wide(1, rest); }
+    if m == 218 { return wide(2, rest); }
+    if m == 219 { return wide(4, rest); }
+    None
+}
+
+pub fn write_bin_len(n: u32) -> Vec<u8>
+    ensures { result ≡ specs.bin_header n }
+{
+    let mut out = Vec::new();
+    if n < 256 {
+        out.push(196);
+        out.push(n as u8);
+    } else if n < 65536 {
+        out.push(197);
+        out.extend_from_slice(&(n as u16).to_be_bytes());
+    } else {
+        out.push(198);
+        out.extend_from_slice(&n.to_be_bytes());
+    }
+    out
+}
+
+pub fn read_bin_len(input: &[u8]) -> Option<(u32, &[u8])>
+    ensures {
+        elim result [
+          | Some p ↦ specs.bin_len input.now ≡ Some (p.0, p.1.now)
+          | None ↦ specs.bin_len input.now ≡ None
+        ]
+    }
+{
+    let (&m, rest) = input.split_first()?;
+    if m == 196 { return wide(1, rest); }
+    if m == 197 { return wide(2, rest); }
+    if m == 198 { return wide(4, rest); }
+    None
+}
+
+pub fn write_bin(bytes: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ specs.frame specs.bin_header bytes.now }
+{
+    if bytes.len() > 4294967295 { return None; }
+    let mut out = write_bin_len(bytes.len() as u32);
+    out.extend_from_bytes(bytes);
+    Some(out)
+}
+
+pub fn write_str(text: &str) -> Option<Vec<u8>>
+    ensures { result ≡ specs.frame specs.str_header text.now }
+{
+    let bytes = text.as_bytes();
+    if bytes.len() > 4294967295 { return None; }
+    let mut out = write_str_len(bytes.len() as u32);
+    out.extend_from_bytes(bytes);
+    Some(out)
+}
+
+pub fn read_bin(input: &[u8]) -> Option<(&[u8], &[u8])>
+    ensures {
+        elim result [
+          | Some p ↦ specs.body (specs.bin_len input.now) ≡ Some (p.0.now, p.1.now)
+          | None ↦ specs.body (specs.bin_len input.now) ≡ None
+        ]
+    }
+{
+    let (n, rest) = read_bin_len(input)?;
+    if rest.len() < n as usize { return None; }
+    Some(rest.split_at(n as usize))
+}
+
+pub fn read_str_from_slice(input: &[u8]) -> Option<(&str, &[u8])>
+    ensures {
+        elim result [
+          | Some p ↦ (specs.body (specs.str_len input.now) ≡ Some (p.0.now, p.1.now)) × specs.IsUtf8 p.0.now
+          | None ↦ (bs xs : specs.Bytes) →
+              specs.body (specs.str_len input.now) ≡ Some (bs, xs) → ¬ specs.IsUtf8 bs
+        ]
+    }
+{
+    let (n, rest) = read_str_len(input)?;
+    if rest.len() < n as usize { return None; }
+    let (bytes, tail) = rest.split_at(n as usize);
+    let Ok(text) = std::str::from_utf8(bytes) else { return None; };
+    Some((text, tail))
+}

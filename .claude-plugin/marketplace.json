@@ -1,0 +1,15 @@
+{
+  "name": "rmp-rattle",
+  "owner": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "description": "Encode and decode MessagePack headers with a checked suffix preservation theorem in Rattle.",
+  "plugins": [
+    {
+      "name": "rmp-rattle",
+      "source": "./",
+      "description": "Encode and decode MessagePack headers with a checked suffix preservation theorem in Rattle."
+    }
+  ]
+}
